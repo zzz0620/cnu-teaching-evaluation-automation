@@ -4,150 +4,112 @@
 [![Release](https://img.shields.io/github/v/release/zzz0620/cnu-teaching-evaluation-automation)](https://github.com/zzz0620/cnu-teaching-evaluation-automation/releases)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-面向 Windows + Microsoft Edge 的大学教评自动填写工具。用户手动完成登录/验证码后，程序根据配置中的页面文字自动进入教学评价、选择下一位教师或课程，并自动适配常见单选、多选、下拉和文本题。
+面向 Windows + Microsoft Edge 的首都师范大学（树维 EAMS）量化评教辅助填写工具。启动后全程在 **Edge 右侧 Shadow DOM 悬浮面板**中操作，**无需在浏览器和终端之间来回切换**。
 
-默认采用**手动提交**：程序填完后停在提交前，由用户检查并提交，回到终端按回车后再检测下一份。工具不保存账号密码，也不绕过验证码。
+默认安全边界：人工完成登录与验证码、进表后先手动选分再填充、默认手动最终提交；不保存账号密码，也不绕过验证码。
 
-## 功能
+## 主要特性
 
-- 使用页面可见文字配置导航，不要求用户编写 CSS/XPath。
-- 支持任意数量的登录后导航步骤。
-- 自动跳过“已评/已提交”任务，选择“未评/待评价”教师或课程。
-- 自动处理普通页面和 iframe 中的单选、多选、下拉、文本域。
-- 从标签、表头、选项值和配置偏好综合选择答案。
-- 等待异步加载完成后再识别表单，避免切页过快导致漏填。
-- 提供诊断输出、模拟教务系统测试和独立 Windows `.exe` 构建。
+- **无终端切换交互**：右侧悬浮面板支持拖拽、收起/展开，与教务页面样式及表单 DOM 完全隔离。
+- **适配真实菜单与多教师列表**：支持顶部悬停二级菜单（默认「量化评教 → 量化评教」），优先扫描内容 iframe，按单个教师入口识别同行多教师课程的待评/已评状态。
+- **逐师选分与重填覆盖**：进表后读取当前问卷的真实分档文案（默认 `5` 分为满分），选分后一键填充，换分可再次点击覆盖；双向深浅度题（如 `过浅 / 较浅 / 适中 / 较深 / 过深`）默认优先选「适中」。
+- **随机评语池**：按题干关键字区分「教学特色/优点」与「改进/不足/建议」，默认各内置 6 条候选评语并随机抽取，自动避免相邻两位教师连重；支持浮窗内「换一批」与临时编辑。
+- **一键全部自动评教**：选择页与表单页均提供一键全自动按钮（5 秒内二次点击确认防误触），执行中随时可点红色「停止全部自动」即时中止；遇到弹窗拦截未跳转或加载超时自动暂停并显示提示。
+- **固定配置与兼容迁移**：支持 `schemaVersion: 3` 配置（自动迁移旧版 v1 / v2），可在 `evaluation.config.json` 中锁定固定分数与固定提交模式。
+- **防配置目录占用**：退出时默认关闭专用 Edge 窗口（`closeBrowserOnExit: true`）；若 `.edge-profile` 仍被占用，自动改用独立临时窗口启动并提示。
 
-## 直接使用
+## 使用流程
 
-1. 从 [Releases](https://github.com/zzz0620/cnu-teaching-evaluation-automation/releases) 下载 `cnu-teaching-evaluation-automation.exe`。
-2. 把 exe 放到单独文件夹并双击。首次运行会在同目录生成 `evaluation.config.json`。
-3. 按照学校页面修改导航关键字，详见 [配置指南](docs/CONFIGURATION.md)。
-4. 再次运行 exe，在 Edge 中完成登录/验证码，然后回到终端按回车。
-5. 程序自动进入评教并填写。检查无误后在 Edge 中手动提交，再回到终端按回车继续下一份。
+1. 直接双击根目录 `start.bat`、执行 `npm start`，或从 [Releases](https://github.com/zzz0620/cnu-teaching-evaluation-automation/releases) 下载独立 `cnu-teaching-evaluation-automation.exe` 放到单独目录运行（无需安装 Node.js）。
+2. 在弹出的 Edge 窗口中手动完成登录和验证码（无需回终端按回车）。
+3. 登录后自动悬停展开顶部「量化评教」并进入评教选择页（也可点浮窗「进入量化评教」或手动点击页面菜单）。
+4. 在评教选择页可直接点击左侧表格中任意老师的「进行评教」，或点浮窗「进入下一位待评」。
+5. 进入评教表后，在右侧浮窗查看课程名、被评教师与真实分档文案：
+   - 选择分数（默认 `5` 分为满分；`过浅~过深` 类题默认选「适中」），按需勾选「随机抽取评语」、点「换一批」或展开修改本次评语。
+   - 点击 **「按 X 分填充」**；改分时切换分数后再次点击即可覆盖重填。
+   - 也可点击 **「一键全部自动评教（按 X 分）」**（二次点击确认）自动连续完成剩余待评教师，过程中随时可点 **「停止全部自动」** 中止。
+6. 手动模式下核对无误后点击网页底部「提交」（或浮窗「提交当前」）；也可点「返回列表」跳过当前教师。
 
-运行要求：Windows 10/11、Microsoft Edge、可访问对应教务系统的网络。无需安装 Node.js、npm 或 Playwright。
+> 独立 exe 未签名，Windows SmartScreen 可能提示未知发布者；请仅从官方 Release 下载并核对 `SHA256SUMS.txt`。
 
-## 配置示例
+## 固定分数与固定提交配置
 
-下面表示：登录后在首页点击“学生服务”，进入下一页后点击“教学评价”，最后从课程列表选择“未评”任务。
+首次运行会在项目根目录（源码/`start.bat` 模式）或 `.exe` 同级目录自动生成 `evaluation.config.json`，完整字段见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md)。常用配置：
 
 ```json
 {
+  "closeBrowserOnExit": true,
   "workflow": {
-    "navigationSteps": [
-      {
-        "name": "进入学生服务",
-        "pageKeywords": ["首页"],
-        "clickTexts": ["学生服务"],
-        "nextPageKeywords": ["学生服务大厅"],
-        "optional": false
-      },
-      {
-        "name": "进入教学评价",
-        "pageKeywords": ["学生服务大厅"],
-        "clickTexts": ["教学评价", "学生评教"],
-        "nextPageKeywords": ["课程", "教师", "评价"],
-        "optional": false
-      }
-    ],
-    "taskList": {
-      "pageKeywords": ["课程", "教师", "评价"],
-      "entryTexts": ["进入评价", "开始评价", "评价", "未评"],
-      "incompleteKeywords": ["未评", "未提交", "待评价"],
-      "completedKeywords": ["已评", "已提交", "已完成"]
-    }
+    "autoNavigateAfterLogin": true,
+    "autoOpenNextTask": false
+  },
+  "scoring": {
+    "fixed": false,
+    "defaultScore": 5,
+    "preferNeutralForBipolar": true
+  },
+  "evaluation": {
+    "randomTextAnswers": true
+  },
+  "submission": {
+    "fixed": false,
+    "autoSubmit": false
   }
 }
 ```
 
-每个数组都可以填写同义文字，程序按顺序尝试。学校页面改版时通常只需更新 JSON，不需要修改或重新打包代码。
+- `scoring.fixed`：设为 `true` 后，进入评教表自动按 `defaultScore` 填充一次。
+- `submission.autoSubmit`：设为 `true` 后，填充完自动点击提交并接受确认弹窗。
+- `submission.fixed`：设为 `true` 后，锁定 `autoSubmit` 配置，禁止在浮窗中切换（锁定手动提交时也会禁用「一键全部自动评教」）。
+- 浮窗右下角提供 **「暂停自动 / 恢复自动」** 与 **「存为默认」**（仅回写未被 `fixed` 锁定的选项）。
 
-## 表单适配
+## 从源码运行与命令
 
-`evaluation.preferredOptionTexts` 定义优先答案，例如“非常满意、优秀、完全同意”。找不到文字时使用 `fallbackRadioChoice`：
-
-- `last`：选择 DOM 中最后一个选项，适合优秀项在最右侧/末尾的表单。
-- `first`：选择第一个选项。
-- `auto-best`：优先选择数值较大的选项，再退回最后一个。
-
-多选题由 `checkboxMode` 控制：`first`、`all` 或 `none`。评语在 `textAnswers` 中填写。程序不会自动填写搜索框、学号、课程号等普通文本输入框。
-
-## 提交模式
-
-默认配置：
-
-```json
-"submission": { "mode": "manual" }
-```
-
-- `manual`：用户检查并手动提交，推荐。
-- `auto`：程序尝试点击提交与确认。使用前必须自行核对学校规则和页面结构。
-- `off`：只填写一次并停在提交前。
-
-## 从源码运行
-
-需要 Node.js 22 和 Microsoft Edge：
+运行要求：Windows 10/11、Microsoft Edge；源码模式需 Node.js 22+。
 
 ```powershell
-git clone https://github.com/zzz0620/cnu-teaching-evaluation-automation.git
-cd cnu-teaching-evaluation-automation
 npm ci
-Copy-Item evaluation.config.example.json evaluation.config.json
+npm run check
 npm test
+npm run self-test
 npm start
 ```
 
-诊断当前页面：
-
-```powershell
-npm run diagnose
-```
-
-诊断文件保存到本地 `diagnostics/`，其中可能包含课程名称、教师姓名或页面内容，请勿直接公开上传。
+命令行亦可通过 `start.bat` 透传子命令（`start.bat check` / `start.bat self-test` / `start.bat diagnose`）。`diagnose` 会将当前页面截图与各 frame 文本/HTML 保存到本地 `diagnostics/`，内容可能含个人信息，切勿公开上传。
 
 ## 构建独立 EXE
 
-在 Windows PowerShell 中：
-
 ```powershell
-npm ci
-npm test
 npm run build:exe
 ```
 
-输出：
+输出位于 `release/`：
 
-```text
-release/cnu-teaching-evaluation-automation.exe
-release/evaluation.config.example.json
-release/SHA256SUMS.txt
-release/third-party-licenses.zip
-```
-
-exe 使用 Node.js Single Executable Application 构建并内置运行依赖，但不内置 Edge。当前发行文件没有商业代码签名证书，Windows SmartScreen 可能显示未知发布者；可使用 Release 中的 SHA-256 文件校验完整性。
-
-## 安全与使用边界
-
-- 不在配置、日志或仓库中填写账号、密码、Token、Cookie。
-- 不绕过验证码、访问控制或学校安全措施。
-- 默认不自动提交，用户应逐份检查答案。
-- 用户应遵守学校规章、教务系统使用条款及适用法律，并对提交内容负责。
-- 本项目与首都师范大学及其教务系统供应商无隶属、授权或背书关系。
-
-漏洞报告和隐私注意事项见 [SECURITY.md](SECURITY.md)。
+- `cnu-teaching-evaluation-automation.exe`
+- `evaluation.config.example.json`
+- `SHA256SUMS.txt`
+- `LICENSE.txt` / `NOTICE.md` / `THIRD_PARTY_NOTICES.md` / `third-party-licenses.zip`
 
 ## 项目结构
 
 ```text
-src/                            配置、导航和表单自动化引擎
-tests/                          本地模拟教务系统测试
-scripts/                        SEA 独立 exe 构建脚本
-docs/CONFIGURATION.md           完整配置说明
-.github/workflows/              CI 与 Release 自动构建
+src/
+  config.js                     默认配置、旧版 v1/v2 迁移与入口校验
+  automation.js                 页面状态机、悬停导航、任务列表解析与表单填写
+  panel.js                      注入主文档的 Shadow DOM 悬浮面板
+  index.js                      Edge 启动、目录占用兜底与交互会话主循环
+tests/mock-flow.test.js         本地模拟教务流程端到端测试（12 项场景）
+scripts/                        SEA 独立 exe 打包与补丁脚本
+docs/
+  CONFIGURATION.md              完整配置说明
+  PROJECT_SUMMARY.md            版本特性与验证状态摘要
+.github/workflows/              CI 检查与 tag 自动打包 Release 工作流
+start.bat                       Windows 一键启动脚本
 evaluation.config.example.json  公开配置模板
 ```
 
-## 许可与所有权
+## 安全与许可
 
-项目由 **zzz** 发起并维护，原创代码与文档的权属边界见 [COPYRIGHT.md](COPYRIGHT.md)。源码按 [MIT License](LICENSE) 开源；Playwright、Chromium BiDi、esbuild、postject 和 Node.js 等第三方组件仍适用各自许可证，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+- 不在配置、日志或仓库中保存账号、密码、Token、Cookie；`evaluation.config.json`、`.edge-profile/`、`diagnostics/` 已加入 `.gitignore`。
+- 安全与隐私约定见 [SECURITY.md](SECURITY.md)，贡献规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 项目由 **zzz** 发起并维护，权属与第三方许可见 [COPYRIGHT.md](COPYRIGHT.md) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。源码按 [MIT License](LICENSE) 开源。

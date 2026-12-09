@@ -1,61 +1,79 @@
 # 配置指南
 
-程序只读取 exe 或项目根目录旁边的 `evaluation.config.json`。首次运行 exe 时会自动生成该文件。
+程序只读取 exe 或项目根目录旁边的 `evaluation.config.json`（首次运行自动从模板生成，兼容旧版 v1 / v2 配置自动迁移）。
 
-## 页面导航步骤
+## 打分与固定分数（`scoring`）
 
-`workflow.navigationSteps` 按数组顺序执行。每个对象代表一页或一次点击：
+```json
+"scoring": {
+  "fixed": false,
+  "defaultScore": 5,
+  "minScore": 1,
+  "maxScore": 5,
+  "preferNeutralForBipolar": true,
+  "neutralOptionTexts": ["适中", "合适", "正好", "恰当", "刚好"]
+}
+```
 
 | 字段 | 含义 |
 | --- | --- |
-| `name` | 日志中显示的步骤名称 |
-| `pageKeywords` | 点击前当前页面应出现的任意文字 |
-| `clickTexts` | 要点击的入口文字，按顺序尝试 |
-| `nextPageKeywords` | 点击后目标页面应出现的任意文字 |
-| `optional` | `true` 表示匹配不到时跳过；关键步骤建议 `false` |
+| `fixed` | `false`（默认）：进入每位教师评教表后先等待在 Edge 右侧浮窗选分再点填充；`true`：进表后自动按 `defaultScore` 填充一次（仍可在浮窗点「暂停自动」或改分重填） |
+| `defaultScore` | 默认高亮分数（以及 `fixed: true` 时自动使用的分数） |
+| `minScore` / `maxScore` | 打分区间（整数，跨度不超过 10），按比例映射到表单实际选项档位 |
+| `preferNeutralForBipolar` | `true` 时，遇到 `过浅 / 较浅 / 适中 / 较深 / 过深` 这类双向题优先选中间的「适中」，不随满分拉到极端项 |
+| `neutralOptionTexts` | 用于识别双向题中间选项的关键字列表 |
 
-例如登录后要经过“学生服务 -> 教学评价 -> 本学期评价”三页，就配置三个对象。关键字应选择页面中稳定、醒目且较少重复的文字，不要使用教师姓名、临时通知或日期。
+## 提交策略与固定提交（`submission`）
 
-## 教师/课程列表
+```json
+"submission": {
+  "fixed": false,
+  "autoSubmit": false,
+  "submitButtonTexts": ["提交", "保存并提交", "完成评价"],
+  "confirmButtonTexts": ["确定", "确认", "是", "OK"]
+}
+```
 
-`workflow.taskList` 用于自动寻找下一份任务：
+| 字段 | 含义 |
+| --- | --- |
+| `fixed` | `false`（默认）：可在浮窗内随时勾选/取消「填后自动提交」；`true`：锁定为配置文件里的 `autoSubmit` 值，浮窗中禁止误切 |
+| `autoSubmit` | `false`（默认）：只填充并滚动到底部提交按钮附近，由用户核对后手动提交；`true`：填充后自动点击提交并接受确认弹窗 |
+| `submitButtonTexts` | 提交按钮可见文字或 `value` |
+| `confirmButtonTexts` | 页面内确认弹窗按钮文字（单字如 `是` 仅精确匹配） |
 
-- `pageKeywords`：列表页上稳定出现的文字。
-- `entryTexts`：进入具体评价表的按钮或链接文字。
-- `incompleteKeywords`：未完成行中的状态文字。
-- `completedKeywords`：已完成行中的状态文字；程序会跳过这些行。
-- `emptyKeywords`：全部完成或没有数据时的提示。
-- `rowSelectors`：常见列表容器，通常无需修改。
+> 组合示例：
+> - **逐师选分 + 手动提交（默认）**：`scoring.fixed: false`，`submission.autoSubmit: false`
+> - **逐师选分 + 选完一点即提交**：`scoring.fixed: false`，`submission.autoSubmit: true`
+> - **固定 5 分自动填 + 人工核对提交**：`scoring.fixed: true`，`scoring.defaultScore: 5`，`submission.autoSubmit: false`
+> - **固定 5 分 + 固定自动提交 + 自动下一位**：`scoring.fixed: true`，`submission.fixed: true`，`submission.autoSubmit: true`，`workflow.autoOpenNextTask: true`（运行中随时可在浮窗点「暂停自动」）
 
-程序会把入口按钮放回其所在表格行/列表项判断状态，因此同一页有多个教师或课程时不需要逐个配置姓名。
+## 页面导航与任务列表（`workflow`）
 
-## 答案策略
+- `autoNavigateAfterLogin`：登录完成后自动尝试执行一次导航（默认 `true`；仅触发一次，不抢占手动切页）。
+- `autoOpenNextTask`：从评教表返回列表后是否自动打开下一位待评教师（默认 `false`）。
+- `navigationSteps`：支持悬停菜单与普通点击：
+  - `name`：日志名称。
+  - `pageKeywords`：点击前页面应包含的任意关键字。
+  - `hoverTexts`：点击前需要先鼠标悬停展开子菜单的文字（如首师大顶部菜单 `["量化评教"]`）。
+  - `clickTexts`：实际点击的入口文字，优先匹配真实链接（跳过 `href="#"` 占位节点）。
+  - `nextPageKeywords`：到达目标页后应出现的任意关键字。
+  - `optional`：匹配不到时是否跳过。
+- `taskList`：优先在内容 iframe 中按单个入口链接提取待评/已评任务，排除顶部导航与面包屑，支持同一课程行包含多名教师（如 `教师A(进行评教) 教师B(进行评教)`）。
 
-`evaluation.preferredOptionTexts` 按优先级排列。程序会检查关联标签、相邻文字和表格列标题。例如表头是“不同意 / 同意 / 完全同意”，会优先选择“完全同意”。
+## 答案映射与评语（`evaluation`）
 
-`fallbackRadioChoice` 仅在无法识别偏好文字时使用。请根据学校表单的左右顺序选择 `first` 或 `last`；不确定时先使用 `submission.mode=off` 检查一次。
+- `scaleKeywords`：从低分到高分的 5 档语义词表，用于自动判断表单选项是升序还是降序。
+- `fallbackOrder`：无法从文字或 `value` 判断顺序时的默认方向（首师大表单为 `ascending`，即从低到高）。
+- `overwriteExisting`：重新选分点击填充时是否覆盖已选/已填项（默认 `true`）。
+- `randomTextAnswers`：是否从候选评语池中随机抽取评语（默认 `true`，并自动避免连续两位教师抽到同一条）。
+- `subjectiveRules`：按题干关键字匹配候选评语池（支持 `answers` 数组随机抽取，兼容旧版单条 `answer` 字符串；默认区分「教学特色/优点」与「改进/不足/建议」各 6 条）。
+- `textAnswers`：未命中 `subjectiveRules` 时使用的回退评语池。
+- `checkboxMode`：`first` / `all` / `none`；`selectMode`：`preferred-or-first` / `preferred-only` / `none`。
+- `fillOptionalTextInputs`：是否填写非只读、非搜索/学号/学期类的普通文本输入框（默认 `false`）。
 
-`checkboxMode`：
+## 运行参数（`runtime` 与浏览器）
 
-- `first`：每组选择第一项。
-- `all`：选择全部。
-- `none`：不处理多选题。
-
-`textAnswers` 可写多条，按文本框顺序使用；文本框多于答案时重复第一条。
-
-`selectMode` 控制下拉题：`first-non-empty` 优先匹配偏好文字，否则选择第一个非空项；`preferred-only` 只选择明确匹配偏好的项；`none` 不处理下拉题。
-
-## 提交与循环
-
-`submission.mode=manual` 时，程序填写后等待用户在 Edge 提交。提交成功并完成页面跳转后，回终端按回车，程序才检测下一份。
-
-`runtime.keepRunning=true` 表示暂时找不到任务时继续轮询；`maxEvaluations=0` 表示不限制数量。按 `Ctrl+C` 可停止。
-
-## 排错
-
-1. 先将 `submission.mode` 改为 `off`，避免误提交。
-2. 登录并停在异常页面。
-3. 源码运行时执行 `npm run diagnose`；exe 用户可在命令行执行 `cnu-teaching-evaluation-automation.exe diagnose`。
-4. 检查 `diagnostics/frames-text.txt` 中是否能看到配置关键字。
-
-诊断数据可能含个人信息，分享前请脱敏。
+- `closeBrowserOnExit`：程序退出时是否关闭本次启动的 Edge 窗口（默认 `true`，避免残留进程锁住 `.edge-profile`；若目录仍被占用会自动改用独立临时窗口并提示）。
+- `runtime.pollIntervalMs`：检测页面状态与刷新浮窗的间隔毫秒数（默认 `600`，最小 `200`）。
+- `runtime.maxEvaluations`：单次自动运行最多提交份数，`0` 表示不限制。
+- `runtime.diagnosticsDir`：`diagnose` 模式导出截图与各 frame HTML/文本的目录。
