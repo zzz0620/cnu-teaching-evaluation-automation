@@ -2,6 +2,12 @@ const DEFAULT_CONFIG = {
   schemaVersion: 3,
   startUrl: 'https://urp.cnu.edu.cn/eams/homeExt.action#',
   edgeProfileDir: '.edge-profile',
+  browser: {
+    preferred: '',
+    promptOnStart: true,
+    executablePath: '',
+    profileBaseDir: '.browser-profiles'
+  },
   closeBrowserOnExit: true,
   slowMoMs: 60,
   timeouts: {
@@ -191,6 +197,9 @@ function validateConfig(config) {
   if (typeof config.evaluation.randomTextAnswers !== 'boolean') {
     errors.push('evaluation.randomTextAnswers 必须是布尔值');
   }
+  if (typeof config.browser.promptOnStart !== 'boolean') errors.push('browser.promptOnStart 必须是布尔值');
+  if (typeof config.browser.preferred !== 'string') errors.push('browser.preferred 必须是字符串');
+  if (typeof config.browser.executablePath !== 'string') errors.push('browser.executablePath 必须是字符串');
   if (typeof config.submission.fixed !== 'boolean') errors.push('submission.fixed 必须是布尔值');
   if (typeof config.submission.autoSubmit !== 'boolean') errors.push('submission.autoSubmit 必须是布尔值');
   if (typeof config.runtime.pollIntervalMs !== 'number' || config.runtime.pollIntervalMs < 200) {

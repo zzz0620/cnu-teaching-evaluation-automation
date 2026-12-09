@@ -2,6 +2,26 @@
 
 程序只读取 exe 或项目根目录旁边的 `evaluation.config.json`（首次运行自动从模板生成，兼容旧版 v1 / v2 配置自动迁移）。
 
+## 浏览器探测与选择（`browser`）
+
+```json
+"browser": {
+  "preferred": "",
+  "promptOnStart": true,
+  "executablePath": "",
+  "profileBaseDir": ".browser-profiles"
+}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `preferred` | 默认高亮浏览器标识或名称（如 `msedge`、`chrome`、`brave`、`vivaldi`、`opera`、`360chromex`、`360chrome`、`qqbrowser`）；留空时默认排在第一位的已探测浏览器 |
+| `promptOnStart` | `true`（默认）：启动时在终端列出探测到的本机 Chromium 内核浏览器供编号选择（也可直接粘贴 `.exe` 路径）；`false`：跳过询问直接启动默认浏览器 |
+| `executablePath` | 可选，显式指定自定义 Chromium 浏览器 `.exe` 完整路径（优先作为默认项） |
+| `profileBaseDir` | 非 Edge 浏览器的独立用户数据根目录（默认 `.browser-profiles`，按浏览器分目录保存以防配置串用；Edge 继续复用 `edgeProfileDir` 即 `.edge-profile`） |
+
+> 命令行可用 `npm run browsers`（或 `start.bat browsers` / `exe browsers`）查看本机探测结果，也可用 `--browser=chrome` 或 `--browser="完整路径.exe"` 单次跳过终端选择。非 Chromium 内核浏览器（如系统原版 Firefox）会被识别并在列表中提示跳过。
+
 ## 打分与固定分数（`scoring`）
 
 ```json
@@ -73,7 +93,7 @@
 
 ## 运行参数（`runtime` 与浏览器）
 
-- `closeBrowserOnExit`：程序退出时是否关闭本次启动的 Edge 窗口（默认 `true`，避免残留进程锁住 `.edge-profile`；若目录仍被占用会自动改用独立临时窗口并提示）。
+- `closeBrowserOnExit`：程序退出时是否关闭本次启动的浏览器窗口（默认 `true`，避免残留进程锁住数据目录；若目录仍被占用会自动改用独立临时窗口并提示）。
 - `runtime.pollIntervalMs`：检测页面状态与刷新浮窗的间隔毫秒数（默认 `600`，最小 `200`）。
 - `runtime.maxEvaluations`：单次自动运行最多提交份数，`0` 表示不限制。
 - `runtime.diagnosticsDir`：`diagnose` 模式导出截图与各 frame HTML/文本的目录。

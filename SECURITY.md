@@ -11,7 +11,7 @@
 ## Data and Credential Safety
 
 - 程序不需要账号密码配置；登录和验证码由用户在 Edge 中完成。
-- Edge 登录状态保存在 exe 同目录的 `.edge-profile/`，该目录可能包含敏感会话数据，不应分享或提交。
+- 浏览器登录状态保存在程序同目录的 `.edge-profile/`（Edge）或 `.browser-profiles/<浏览器>/`（其他 Chromium 浏览器），其中可能包含敏感会话数据，不应分享或提交。
 - `diagnostics/` 可能包含页面 HTML、课程、教师和学生信息，分享前必须脱敏。
 - 不要把凭据写入 `evaluation.config.json`。
 - 默认逐师选分且手动提交。启用固定自动提交或一键全部自动评教前，建议先手动核对 1 份表单的匹配与提交结果。

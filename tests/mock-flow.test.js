@@ -1,6 +1,14 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { PassThrough } = require('node:stream');
 const { chromium } = require('playwright-core');
 const { mergeConfig, validateConfig } = require('../src/config');
+const {
+  detectInstalledBrowsers,
+  findDefaultIndex,
+  resolveProfileDir,
+  selectBrowser
+} = require('../src/browsers');
 const {
   clickByTexts,
   fillEvaluationForm,
@@ -102,7 +110,67 @@ async function run() {
   const invalid = mergeConfig({ scoring: { defaultScore: 9, minScore: 1, maxScore: 5 } });
   assert.ok(validateConfig(invalid).length > 0);
 
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+  // 0. Browser detection, deduplication, unsupported filtering, interactive CLI selection, and profile separation
+  const fakeEdge = path.resolve('C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe');
+  const fakeChrome = path.resolve('D:\\CustomApps\\Chrome\\chrome.exe');
+  const fakeFirefox = path.resolve('C:\\Program Files\\Mozilla Firefox\\firefox.exe');
+  const fakeFiles = new Set([fakeEdge.toLowerCase(), fakeChrome.toLowerCase(), fakeFirefox.toLowerCase()]);
+  const fakeDetected = detectInstalledBrowsers({}, {
+    env: { ProgramFiles: 'C:\\Program Files', 'ProgramFiles(x86)': 'C:\\Program Files (x86)', LocalAppData: 'C:\\Local' },
+    existsSync: target => fakeFiles.has(path.resolve(target).toLowerCase()),
+    queryAppPath: exe => (exe === 'chrome.exe' ? fakeChrome : (exe === 'msedge.exe' ? fakeEdge : ''))
+  });
+  assert.deepEqual(fakeDetected.supported.map(item => item.id), ['msedge', 'chrome']);
+  assert.deepEqual(fakeDetected.unsupported.map(item => item.id), ['firefox']);
+  assert.equal(findDefaultIndex(fakeDetected.supported, { preferred: 'chrome' }), 1);
+  assert.equal(resolveProfileDir('C:\\app', defaultConfig, fakeDetected.supported[0]), path.resolve('C:\\app\\.edge-profile'));
+  assert.equal(resolveProfileDir('C:\\app', defaultConfig, fakeDetected.supported[1]), path.resolve('C:\\app\\.browser-profiles\\chrome'));
+
+  const mockIn = new PassThrough();
+  const mockOut = new PassThrough();
+  const logs = [];
+  mockIn.end('99\n2\n');
+  const pickedInteractive = await selectBrowser(defaultConfig, {
+    detected: fakeDetected,
+    input: mockIn,
+    output: mockOut,
+    interactive: true,
+    log: line => logs.push(line)
+  });
+  assert.equal(pickedInteractive.id, 'chrome');
+  assert.ok(logs.some(line => line.includes('输入无效')));
+
+  const defaultIn = new PassThrough();
+  defaultIn.end('\n');
+  const pickedDefault = await selectBrowser(mergeConfig({ browser: { preferred: 'chrome' } }), {
+    detected: fakeDetected,
+    input: defaultIn,
+    output: new PassThrough(),
+    interactive: true,
+    log: () => {}
+  });
+  assert.equal(pickedDefault.id, 'chrome');
+
+  const pickedSilent = await selectBrowser(mergeConfig({ browser: { promptOnStart: false, preferred: 'msedge' } }), {
+    detected: fakeDetected,
+    interactive: true,
+    log: () => {}
+  });
+  assert.equal(pickedSilent.id, 'msedge');
+
+  const pickedCli = await selectBrowser(defaultConfig, {
+    detected: fakeDetected,
+    cliBrowser: 'chrome',
+    interactive: true,
+    log: () => {}
+  });
+  assert.equal(pickedCli.id, 'chrome');
+
+  const localBrowsers = detectInstalledBrowsers(defaultConfig);
+  const launchOpts = localBrowsers.supported.length
+    ? { executablePath: localBrowsers.supported[0].executablePath, headless: true }
+    : { channel: 'msedge', headless: true };
+  const browser = await chromium.launch(launchOpts);
   try {
     const page = await browser.newPage();
 

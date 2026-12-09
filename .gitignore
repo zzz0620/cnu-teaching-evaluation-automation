@@ -1,5 +1,6 @@
 node_modules/
 .edge-profile/
+.browser-profiles/
 diagnostics/
 dist/
 release/

@@ -1,7 +1,7 @@
 {
   "name": "cnu-teaching-evaluation-automation",
-  "version": "2.0.0",
-  "description": "Configurable Microsoft Edge automation for university teaching evaluations.",
+  "version": "3.0.0",
+  "description": "Configurable Chromium browser automation for university teaching evaluations.",
   "private": true,
   "license": "MIT",
   "author": "zzz",
@@ -13,6 +13,7 @@
   },
   "scripts": {
     "start": "node src/index.js run",
+    "browsers": "node src/index.js browsers",
     "check": "node src/index.js check",
     "self-test": "node src/index.js self-test",
     "diagnose": "node src/index.js diagnose",

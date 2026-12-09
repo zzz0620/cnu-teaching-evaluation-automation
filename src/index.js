@@ -5,6 +5,13 @@ const readline = require('node:readline/promises');
 const { stdin: input, stdout: output } = require('node:process');
 const { DEFAULT_CONFIG, mergeConfig, validateConfig } = require('./config');
 const {
+  detectInstalledBrowsers,
+  findDefaultIndex,
+  printDetectedBrowsers,
+  resolveProfileDir,
+  selectBrowser
+} = require('./browsers');
+const {
   clickByTexts,
   fillEvaluationForm,
   handleConfirmations,
@@ -18,7 +25,7 @@ const {
 const { renderPanel } = require('./panel');
 
 const APP_NAME = 'cnu-teaching-evaluation-automation';
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '3.0.0';
 const executableName = path.basename(process.execPath).toLowerCase();
 const isSingleExecutable = executableName !== 'node.exe' && executableName !== 'node';
 const rootDir = process.pkg || isSingleExecutable ? path.dirname(process.execPath) : path.resolve(__dirname, '..');
@@ -26,7 +33,9 @@ const configPath = path.join(rootDir, 'evaluation.config.json');
 const exampleConfigPath = path.join(rootDir, 'evaluation.config.example.json');
 
 async function main() {
-  const mode = process.argv[2] || 'run';
+  const args = process.argv.slice(2);
+  const mode = args.find(arg => !arg.startsWith('--')) || (args.includes('--version') ? '--version' : 'run');
+  const cliBrowser = args.find(arg => arg.startsWith('--browser='))?.slice('--browser='.length).trim() || '';
   if (mode === '--version' || mode === 'version') {
     console.log(`${APP_NAME} ${APP_VERSION}`);
     return;
@@ -36,28 +45,38 @@ async function main() {
   const errors = validateConfig(config);
   if (errors.length) throw new Error(`配置校验失败：\n- ${errors.join('\n- ')}`);
 
+  if (mode === 'browsers') {
+    const detected = detectInstalledBrowsers(config);
+    printDetectedBrowsers(detected, findDefaultIndex(detected.supported, config.browser));
+    return;
+  }
   if (mode === 'check') {
+    const detected = detectInstalledBrowsers(config);
     console.log(`配置读取正常：${configPath}`);
     console.log(`导航步骤：${config.workflow.navigationSteps.length}`);
+    console.log(`可用浏览器：${detected.supported.length} 个（${detected.supported.map(item => item.name).join(' / ') || '未检测到'}）`);
+    console.log(`浏览器策略：${config.browser.promptOnStart ? '启动时终端选择' : `自动使用 ${config.browser.preferred || '首个可用浏览器'}`}`);
     console.log(`打分策略：默认 ${config.scoring.defaultScore} 分（${config.scoring.fixed ? '固定自动填充' : '逐师选择后填充'}）`);
     console.log(`提交策略：${config.submission.autoSubmit ? '自动提交' : '手动提交'}（${config.submission.fixed ? '配置已锁定' : '可在浮窗切换'}）`);
     return;
   }
   if (mode === 'self-test') {
-    await runEmbeddedSelfTest(config);
+    await runEmbeddedSelfTest(config, cliBrowser);
     return;
   }
 
+  const selectedBrowser = await selectBrowser(config, { cliBrowser });
   let stopRequested = false;
   process.once('SIGINT', () => {
     stopRequested = true;
     console.log('\n收到退出指令，正在停止...');
   });
 
-  const profileDir = path.resolve(rootDir, config.edgeProfileDir);
-  const { browser, context, temporary } = await launchEdgeContext(profileDir, config);
+  const profileDir = resolveProfileDir(rootDir, config, selectedBrowser);
+  console.log(`正在启动 ${selectedBrowser.name}（数据目录：${profileDir}）...`);
+  const { browser, context, temporary } = await launchBrowserContext(selectedBrowser, profileDir, config);
   if (temporary) {
-    console.log(`提示：配置目录 ${profileDir} 正被其他 Edge 窗口占用，本次已自动改用临时窗口启动（关闭旧窗口后再次启动即可复用登录目录）。`);
+    console.log(`提示：配置目录 ${profileDir} 正被其他浏览器窗口占用，本次已自动改用临时窗口启动（关闭旧窗口后再次启动即可复用登录目录）。`);
   }
 
   const dialogControl = { autoAccept: false, messages: [] };
@@ -81,7 +100,7 @@ async function main() {
     if (mode === 'diagnose') {
       const rl = readline.createInterface({ input, output });
       try {
-        await rl.question('\n请在 Edge 中登录并停在需要诊断的页面，然后回到这里按回车保存诊断文件...');
+        await rl.question(`\n请在 ${selectedBrowser.name} 中登录并停在需要诊断的页面，然后回到这里按回车保存诊断文件...`);
       } finally {
         await rl.close();
       }
@@ -93,24 +112,24 @@ async function main() {
       return;
     }
 
-    console.log(`已启动 ${APP_NAME} ${APP_VERSION}，配置文件：${configPath}`);
+    console.log(`已启动 ${APP_NAME} ${APP_VERSION}（${selectedBrowser.name}），配置文件：${configPath}`);
     console.log(`打分策略：默认 ${config.scoring.defaultScore} 分（${config.scoring.fixed ? '固定自动填充' : '进入表单后选分填充'}）`);
     console.log(`提交策略：${config.submission.autoSubmit ? '填后自动提交' : '手动检查提交'}（${config.submission.fixed ? '已锁定' : '可在浮窗切换'}）`);
-    console.log('后续操作全部在 Edge 右侧浮窗中完成，无需切回终端。关闭 Edge 或按 Ctrl+C 退出。');
+    console.log(`后续操作全部在 ${selectedBrowser.name} 右侧浮窗中完成，无需切回终端。关闭浏览器或按 Ctrl+C 退出。`);
 
     await runInteractiveSession(context, config, dialogControl, () => stopRequested);
   } finally {
     if (config.closeBrowserOnExit || temporary) {
       await (browser ? browser.close() : context.close()).catch(() => {});
     } else {
-      console.log('\n程序已停止，Edge 窗口保持打开（再次启动前请先关闭该窗口，否则将使用临时窗口）。');
+      console.log(`\n程序已停止，${selectedBrowser.name} 窗口保持打开（再次启动前请先关闭该窗口，否则将使用临时窗口）。`);
     }
   }
 }
 
-async function launchEdgeContext(profileDir, config) {
+async function launchBrowserContext(selectedBrowser, profileDir, config) {
   const baseOptions = {
-    channel: 'msedge',
+    executablePath: selectedBrowser.executablePath,
     headless: false,
     slowMo: config.slowMoMs,
     args: ['--start-maximized']
@@ -615,8 +634,9 @@ async function saveDiagnostics(page, config) {
   await fs.writeFile(path.join(dir, 'frames-text.txt'), summaries.join('\n\n---\n\n'), 'utf8');
 }
 
-async function runEmbeddedSelfTest(config) {
-  const browser = await chromium.launch({ channel: 'msedge', headless: true });
+async function runEmbeddedSelfTest(config, cliBrowser = '') {
+  const selected = await selectBrowser(config, { cliBrowser, interactive: false });
+  const browser = await chromium.launch({ executablePath: selected.executablePath, headless: true });
   try {
     const page = await browser.newPage();
     await page.setContent(`
@@ -658,7 +678,7 @@ async function runEmbeddedSelfTest(config) {
     if (!q1Checked || !q2Checked || !t0 || !t1 || result.radioGroups !== 2 || result.bipolarGroups !== 1) {
       throw new Error('内置表单填写结果不符合预期');
     }
-    console.log('内置沙盒测试通过：Edge 启动、分档选分、适中题识别与文本匹配均正常。');
+    console.log(`内置沙盒测试通过（${selected.name}）：浏览器启动、分档选分、适中题识别与文本匹配均正常。`);
   } finally {
     await browser.close();
   }
@@ -675,4 +695,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildPanelSnapshot, launchEdgeContext, loadConfig, runInteractiveSession };
+module.exports = { buildPanelSnapshot, launchBrowserContext, loadConfig, runInteractiveSession };

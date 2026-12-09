@@ -2,6 +2,12 @@
   "schemaVersion": 3,
   "startUrl": "https://urp.cnu.edu.cn/eams/homeExt.action#",
   "edgeProfileDir": ".edge-profile",
+  "browser": {
+    "preferred": "",
+    "promptOnStart": true,
+    "executablePath": "",
+    "profileBaseDir": ".browser-profiles"
+  },
   "closeBrowserOnExit": true,
   "slowMoMs": 60,
   "timeouts": {
